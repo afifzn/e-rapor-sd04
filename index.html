@@ -5502,5 +5502,572 @@
       showToast('Pratinjau PDF lengkap terbuka. Pilih "Save as PDF" untuk mengunduh.', 'success');
     }
   </script>
+
+  <!-- Integrasi Backend Laravel + MySQL (Railway) -->
+  <script>
+    const API_BASE_URL = 'https://e-rapor-sd04-production.up.railway.app/api';
+    const API_TOKEN_KEY = 'erapor_api_token';
+
+    let apiClassrooms = [];
+    let apiSubjects = [];
+    let apiConnected = false;
+    let currentApiUser = null;
+
+    function getApiToken() {
+      try {
+        return localStorage.getItem(API_TOKEN_KEY) || '';
+      } catch {
+        return '';
+      }
+    }
+
+    function setApiToken(token) {
+      try {
+        if (token) localStorage.setItem(API_TOKEN_KEY, token);
+        else localStorage.removeItem(API_TOKEN_KEY);
+      } catch {
+        // Abaikan jika localStorage diblokir
+      }
+    }
+
+    function roleFromApi(role) {
+      const map = {
+        superadmin: 'Super Admin',
+        admin: 'Admin',
+        guru: 'Guru',
+        wali: 'Wali Murid'
+      };
+      return map[String(role || '').toLowerCase()] || 'Guru';
+    }
+
+    function roleToApi(label) {
+      const s = String(label || '').toLowerCase();
+      if (s.includes('super')) return 'superadmin';
+      if (s.includes('admin')) return 'admin';
+      if (s.includes('wali')) return 'wali';
+      return 'guru';
+    }
+
+    function statusFromApi(status) {
+      return String(status || '').toLowerCase() === 'nonaktif' ? 'Nonaktif' : 'Aktif';
+    }
+
+    function statusToApi(label) {
+      return String(label || '').toLowerCase() === 'nonaktif' ? 'nonaktif' : 'aktif';
+    }
+
+    function mapApiStudent(s) {
+      return {
+        id: Number(s.id),
+        nisn: s.nisn || '',
+        nama: s.nama || '',
+        jk: s.jk || 'L',
+        kelas: s.classroom?.nama_kelas || apiClassrooms.find(c => Number(c.id) === Number(s.classroom_id))?.nama_kelas || 'V',
+        classroom_id: Number(s.classroom_id),
+        ortu: s.nama_ortu || '',
+        status: s.status_rapor || 'Proses Input'
+      };
+    }
+
+    function mapApiUser(u) {
+      return {
+        id: Number(u.id),
+        nama: u.name || '',
+        email: u.email || '',
+        role: roleFromApi(u.role),
+        status: statusFromApi(u.status),
+        nip: u.nip || ''
+      };
+    }
+
+    function getClassroomIdByKelas(kelas) {
+      const found = apiClassrooms.find(c => String(c.nama_kelas) === String(kelas));
+      return found ? Number(found.id) : null;
+    }
+
+    function getSubjectIdByName(namaMapel) {
+      const found = apiSubjects.find(s => String(s.nama_mapel).toLowerCase() === String(namaMapel).toLowerCase());
+      return found ? Number(found.id) : null;
+    }
+
+    async function apiFetch(path, options = {}) {
+      const headers = {
+        Accept: 'application/json',
+        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(options.headers || {})
+      };
+      const token = getApiToken();
+      if (token) headers.Authorization = `Bearer ${token}`;
+
+      const res = await fetch(`${API_BASE_URL}${path}`, {
+        ...options,
+        headers
+      });
+
+      let data = null;
+      try {
+        data = await res.json();
+      } catch {
+        data = null;
+      }
+
+      if (!res.ok) {
+        const err = new Error(data?.message || `Permintaan gagal (${res.status})`);
+        err.status = res.status;
+        err.data = data;
+        throw err;
+      }
+      return data;
+    }
+
+    function applyApiSchoolSettings(d) {
+      if (!d) return;
+      schoolIdentity.pemda = d.pemda || schoolIdentity.pemda;
+      schoolIdentity.dinas = d.dinas || schoolIdentity.dinas;
+      schoolIdentity.namaSekolah = d.nama_sekolah || schoolIdentity.namaSekolah;
+      schoolIdentity.npsn = d.npsn || schoolIdentity.npsn;
+      schoolIdentity.alamat = d.alamat || schoolIdentity.alamat;
+      schoolIdentity.kodepos = d.kodepos || schoolIdentity.kodepos;
+      schoolIdentity.kepsek = d.kepsek || schoolIdentity.kepsek;
+      schoolIdentity.nipKepsek = d.nip_kepsek || schoolIdentity.nipKepsek;
+      schoolIdentity.tempatRapor = d.tempat_rapor || schoolIdentity.tempatRapor;
+      schoolIdentity.tanggalRapor = d.tanggal_rapor || schoolIdentity.tanggalRapor;
+      applySchoolIdentityToUI();
+      populateSchoolIdentityForm();
+    }
+
+    async function loadPublicApiData() {
+      try {
+        const health = await apiFetch('/health');
+        apiConnected = Boolean(health?.connected);
+        const dbEl = document.getElementById('health-db-val');
+        if (dbEl && health?.connected) {
+          dbEl.textContent = `${String(health.database || 'mysql').toUpperCase()} Live (Railway • 8 Tabel)`;
+        }
+      } catch {
+        apiConnected = false;
+      }
+
+      try {
+        const res = await apiFetch('/school-settings');
+        if (res?.data) applyApiSchoolSettings(res.data);
+      } catch {
+        // Biarkan nilai default jika API belum terisi
+      }
+    }
+
+    async function syncAllFromApi() {
+      const token = getApiToken();
+      if (!token) return false;
+
+      const [clsRes, subRes, stuRes, grdRes, setRes] = await Promise.all([
+        apiFetch('/classrooms'),
+        apiFetch('/subjects'),
+        apiFetch('/students?per_page=ALL'),
+        apiFetch('/grades?per_page=ALL'),
+        apiFetch('/school-settings')
+      ]);
+
+      apiClassrooms = Array.isArray(clsRes?.data) ? clsRes.data : [];
+      apiSubjects = Array.isArray(subRes?.data) ? subRes.data : [];
+
+      if (Array.isArray(stuRes?.data) && stuRes.data.length > 0) {
+        studentData.splice(0, studentData.length, ...stuRes.data.map(mapApiStudent));
+      }
+
+      if (Array.isArray(grdRes?.data)) {
+        grdRes.data.forEach(g => {
+          const mapelName = g.subject?.nama_mapel || apiSubjects.find(s => Number(s.id) === Number(g.subject_id))?.nama_mapel;
+          if (!mapelName) return;
+          gradeStore[`${g.student_id}_${mapelName}`] = {
+            formatif: Number(g.formatif),
+            uts: Number(g.uts),
+            uas: Number(g.uas)
+          };
+        });
+      }
+
+      if (setRes?.data) applyApiSchoolSettings(setRes.data);
+
+      const role = currentApiUser?.role || '';
+      if (role === 'superadmin' || role === 'admin') {
+        try {
+          const usrRes = await apiFetch('/users');
+          if (Array.isArray(usrRes?.data) && usrRes.data.length > 0) {
+            userData.splice(0, userData.length, ...usrRes.data.map(mapApiUser));
+          }
+        } catch {
+          // Abaikan jika bukan admin
+        }
+      }
+
+      renderStudentTable();
+      renderGradeTable();
+      renderUserTable();
+      populateRaporDropdown();
+      renderRaporPreview();
+      return true;
+    }
+
+    function openAdminShellWithRole(roleKey) {
+      const landing = document.getElementById('landing-page');
+      const screen = document.getElementById('login-screen');
+      const adminShell = document.getElementById('admin-app-shell');
+      if (landing) landing.classList.add('hidden');
+      if (screen) {
+        screen.classList.add('hidden');
+        screen.classList.remove('flex');
+      }
+      if (adminShell) {
+        adminShell.classList.remove('hidden');
+        adminShell.classList.add('flex');
+      }
+      const switcher = document.getElementById('role-switcher');
+      if (switcher) switcher.value = roleKey;
+      switchRole(roleKey);
+      if (pendingAfterLoginView) {
+        const nextView = pendingAfterLoginView;
+        pendingAfterLoginView = null;
+        navigate(nextView);
+      }
+    }
+
+    // Override Login -> Autentikasi Laravel Sanctum + MySQL
+    async function handleLogin(event) {
+      if (event) event.preventDefault();
+      const selectedRole = document.getElementById('login-role')?.value || 'admin';
+      const email = (document.getElementById('login-username')?.value || '').trim();
+      const password = document.getElementById('login-password')?.value || '';
+      const submitBtn = event?.target?.querySelector('button[type="submit"]');
+      const prevBtnHtml = submitBtn ? submitBtn.innerHTML : '';
+
+      if (!email || !password) {
+        showToast('Harap isi email/NISN dan kata sandi.', 'warning');
+        return;
+      }
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1.5"></i> Menghubungkan ke MySQL...';
+      }
+
+      try {
+        const res = await apiFetch('/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ email, password })
+        });
+        setApiToken(res.token);
+        currentApiUser = res.user;
+        apiConnected = true;
+
+        const actualRole = res.user?.role || selectedRole;
+        openAdminShellWithRole(actualRole);
+        await syncAllFromApi();
+        showToast(`Terhubung ke MySQL (${studentData.length} siswa dimuat).`, 'success');
+      } catch (err) {
+        if (err.status === 401 || err.status === 403 || err.status === 422) {
+          showToast(err.message || 'Email atau kata sandi tidak sesuai.', 'danger');
+        } else {
+          showToast(`Backend API belum bisa dihubungi (${err.message}). Cek status Railway.`, 'danger');
+        }
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = prevBtnHtml;
+        }
+      }
+    }
+
+    // Override Logout -> Hapus token Sanctum di server & localStorage
+    async function logout() {
+      try {
+        if (getApiToken()) {
+          await apiFetch('/auth/logout', { method: 'POST' });
+        }
+      } catch {
+        // Tetap logout lokal meski token sudah kedaluwarsa
+      }
+      setApiToken('');
+      currentApiUser = null;
+      const adminShell = document.getElementById('admin-app-shell');
+      const screen = document.getElementById('login-screen');
+      if (adminShell) {
+        adminShell.classList.add('hidden');
+        adminShell.classList.remove('flex');
+      }
+      if (screen) {
+        screen.classList.remove('hidden');
+        screen.classList.add('flex');
+      }
+      showToast('Anda telah keluar dari area admin.', 'info');
+    }
+
+    // Override CRUD Siswa -> Simpan langsung ke MySQL
+    async function handleStudentSubmit(event) {
+      event.preventDefault();
+      const id = Number(document.getElementById('edit-student-id').value);
+      const kelas = document.getElementById('input-kelas').value;
+      const payload = {
+        nisn: document.getElementById('input-nisn').value.trim(),
+        nama: document.getElementById('input-nama').value.trim(),
+        jk: document.getElementById('input-jk').value,
+        classroom_id: getClassroomIdByKelas(kelas),
+        nama_ortu: document.getElementById('input-ortu').value.trim(),
+        status_rapor: document.getElementById('input-status').value
+      };
+
+      if (!getApiToken()) {
+        showToast('Silakan login terlebih dahulu untuk menyimpan ke MySQL.', 'warning');
+        return;
+      }
+
+      try {
+        if (id) {
+          const res = await apiFetch(`/students/${id}`, {
+            method: 'PUT',
+            body: JSON.stringify(payload)
+          });
+          const mapped = mapApiStudent(res.data);
+          const idx = studentData.findIndex(s => s.id === id);
+          if (idx > -1) studentData[idx] = mapped;
+          showToast('Data siswa berhasil diperbarui di MySQL.', 'success');
+        } else {
+          const res = await apiFetch('/students', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+          });
+          studentData.unshift(mapApiStudent(res.data));
+          showToast('Siswa baru berhasil ditambahkan ke MySQL.', 'success');
+        }
+        closeStudentModal();
+        renderStudentTable();
+        populateRaporDropdown();
+      } catch (err) {
+        const firstValidation = err.data?.errors ? Object.values(err.data.errors).flat()[0] : null;
+        showToast(firstValidation || err.message || 'Gagal menyimpan data siswa.', 'danger');
+      }
+    }
+
+    async function deleteStudent(id) {
+      if (!getApiToken()) {
+        showToast('Silakan login terlebih dahulu untuk menghapus data.', 'warning');
+        return;
+      }
+      try {
+        await apiFetch(`/students/${id}`, { method: 'DELETE' });
+        const idx = studentData.findIndex(s => s.id === id);
+        if (idx > -1) studentData.splice(idx, 1);
+        renderStudentTable();
+        populateRaporDropdown();
+        showToast('Data siswa telah dihapus dari MySQL.', 'info');
+      } catch (err) {
+        showToast(err.message || 'Gagal menghapus data siswa.', 'danger');
+      }
+    }
+
+    // Override Simpan Nilai -> Bulk upsert ke MySQL
+    async function saveGrades() {
+      const kelas = document.getElementById('nilai-kelas')?.value || 'V';
+      const mapel = document.getElementById('nilai-mapel')?.value || 'Matematika';
+      const subjectId = getSubjectIdByName(mapel);
+
+      if (!getApiToken()) {
+        showToast('Silakan login terlebih dahulu untuk menyimpan nilai ke MySQL.', 'warning');
+        return;
+      }
+      if (!subjectId) {
+        showToast(`Mata pelajaran "${mapel}" tidak ditemukan di database.`, 'warning');
+        return;
+      }
+
+      const studentsInClass = studentData.filter(s => s.kelas === kelas);
+      const grades = studentsInClass.map(s => {
+        const g = getOrInitGrade(s.id, mapel);
+        return {
+          student_id: s.id,
+          subject_id: subjectId,
+          formatif: Number(g.formatif) || 0,
+          uts: Number(g.uts) || 0,
+          uas: Number(g.uas) || 0
+        };
+      });
+
+      try {
+        await apiFetch('/grades/bulk', {
+          method: 'POST',
+          body: JSON.stringify({ grades })
+        });
+        await syncAllFromApi();
+        showToast(`Nilai ${mapel} Kelas ${kelas} (${grades.length} siswa) tersimpan ke MySQL.`, 'success');
+      } catch (err) {
+        showToast(err.message || 'Gagal menyimpan nilai ke MySQL.', 'danger');
+      }
+    }
+
+    // Override Identitas Sekolah -> Simpan ke MySQL
+    async function saveSchoolIdentity(event) {
+      event.preventDefault();
+      const payload = {
+        pemda: document.getElementById('set-pemda').value.trim(),
+        dinas: document.getElementById('set-dinas').value.trim(),
+        nama_sekolah: document.getElementById('set-nama-sekolah').value.trim(),
+        npsn: document.getElementById('set-npsn').value.trim(),
+        alamat: document.getElementById('set-alamat').value.trim(),
+        kodepos: document.getElementById('set-kodepos').value.trim(),
+        kepsek: document.getElementById('set-kepsek').value.trim(),
+        nip_kepsek: document.getElementById('set-nip-kepsek').value.trim(),
+        tempat_rapor: document.getElementById('set-tempat-rapor').value.trim(),
+        tanggal_rapor: document.getElementById('set-tanggal-rapor').value.trim()
+      };
+
+      if (!getApiToken()) {
+        showToast('Silakan login terlebih dahulu untuk menyimpan identitas sekolah.', 'warning');
+        return;
+      }
+
+      try {
+        const res = await apiFetch('/school-settings', {
+          method: 'PUT',
+          body: JSON.stringify(payload)
+        });
+        applyApiSchoolSettings(res.data);
+        showToast('Identitas sekolah berhasil disimpan ke MySQL.', 'success');
+      } catch (err) {
+        showToast(err.message || 'Gagal menyimpan identitas sekolah.', 'danger');
+      }
+    }
+
+    // Override CRUD Pengguna (RBAC) -> Simpan ke MySQL
+    async function handleUserSubmit(event) {
+      event.preventDefault();
+      const rawId = document.getElementById('edit-user-id').value;
+      const pwdInput = document.getElementById('user-password')?.value.trim();
+      const payload = {
+        name: document.getElementById('user-nama').value.trim(),
+        email: document.getElementById('user-email').value.trim(),
+        role: roleToApi(document.getElementById('user-role').value),
+        status: statusToApi(document.getElementById('user-status').value)
+      };
+      if (pwdInput) payload.password = pwdInput;
+      else if (rawId === '') payload.password = DEFAULT_USER_PASSWORD;
+
+      if (!getApiToken()) {
+        showToast('Silakan login terlebih dahulu sebagai Admin.', 'warning');
+        return;
+      }
+
+      try {
+        if (rawId !== '') {
+          const id = Number(rawId);
+          const res = await apiFetch(`/users/${id}`, {
+            method: 'PUT',
+            body: JSON.stringify(payload)
+          });
+          const idx = userData.findIndex(u => u.id === id);
+          if (idx > -1) userData[idx] = mapApiUser(res.data);
+          showToast('Data pengguna berhasil diperbarui di MySQL.', 'success');
+        } else {
+          const res = await apiFetch('/users', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+          });
+          userData.push(mapApiUser(res.data));
+          showToast('Pengguna baru ditambahkan ke MySQL.', 'success');
+        }
+        closeUserModal();
+        renderUserTable();
+      } catch (err) {
+        const firstValidation = err.data?.errors ? Object.values(err.data.errors).flat()[0] : null;
+        showToast(firstValidation || err.message || 'Gagal menyimpan data pengguna.', 'danger');
+      }
+    }
+
+    async function handlePasswordSubmit(event) {
+      event.preventDefault();
+      const id = Number(document.getElementById('pwd-user-id').value);
+      const baru = document.getElementById('pwd-baru').value;
+      const konfirmasi = document.getElementById('pwd-konfirmasi').value;
+      if (baru !== konfirmasi) {
+        showToast('Konfirmasi password baru tidak cocok.', 'warning');
+        return;
+      }
+      try {
+        await apiFetch(`/users/${id}`, {
+          method: 'PUT',
+          body: JSON.stringify({ password: baru })
+        });
+        showToast('Password pengguna berhasil diperbarui di MySQL.', 'success');
+        closePasswordModal();
+      } catch (err) {
+        showToast(err.message || 'Gagal memperbarui password.', 'danger');
+      }
+    }
+
+    async function resetUserPasswordToDefault() {
+      const id = Number(document.getElementById('pwd-user-id').value);
+      try {
+        await apiFetch(`/users/${id}`, {
+          method: 'PUT',
+          body: JSON.stringify({ password: DEFAULT_USER_PASSWORD })
+        });
+        showToast(`Password direset ke default (${DEFAULT_USER_PASSWORD}) di MySQL.`, 'info');
+        closePasswordModal();
+      } catch (err) {
+        showToast(err.message || 'Gagal mereset password.', 'danger');
+      }
+    }
+
+    async function deleteUser(id) {
+      try {
+        await apiFetch(`/users/${id}`, { method: 'DELETE' });
+        const idx = userData.findIndex(u => u.id === id);
+        if (idx > -1) userData.splice(idx, 1);
+        renderUserTable();
+        showToast('Pengguna telah dihapus dari MySQL.', 'info');
+      } catch (err) {
+        showToast(err.message || 'Gagal menghapus pengguna.', 'danger');
+      }
+    }
+
+    // Override Health Check -> Ping live ke Railway MySQL
+    async function runHealthCheck() {
+      const start = performance.now();
+      const now = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const el = document.getElementById('health-last-check');
+      const dbEl = document.getElementById('health-db-val');
+      try {
+        const res = await apiFetch('/health');
+        const ms = Math.round(performance.now() - start);
+        if (dbEl) {
+          dbEl.textContent = res.connected
+            ? `${String(res.database || 'mysql').toUpperCase()} Live • ${ms} ms`
+            : 'Database Terputus';
+        }
+        if (el) el.textContent = `Terakhir diperiksa: Hari ini pukul ${now} WIB (${ms} ms)`;
+        showToast(
+          res.connected
+            ? `Railway API & ${String(res.database || 'mysql').toUpperCase()} aktif (${ms} ms).`
+            : 'API merespons tetapi koneksi database terputus.',
+          res.connected ? 'success' : 'warning'
+        );
+      } catch (err) {
+        if (el) el.textContent = `Gagal memeriksa: pukul ${now} WIB`;
+        showToast(`Gagal menghubungi API Railway: ${err.message}`, 'danger');
+      }
+    }
+
+    // Inisialisasi status API & pengaturan sekolah saat halaman dimuat
+    (function initRailwayApi() {
+      loadPublicApiData();
+      if (getApiToken()) {
+        apiFetch('/auth/me')
+          .then(res => {
+            currentApiUser = res.user;
+            return syncAllFromApi();
+          })
+          .catch(() => setApiToken(''));
+      }
+    })();
+  </script>
 </body>
 </html>
