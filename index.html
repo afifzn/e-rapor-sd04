@@ -335,7 +335,18 @@
       .no-print { display: none !important; }
       body { background: #FFFFFF !important; }
     }
+
+    html.erapor-session-active #landing-page,
+    html.erapor-session-active #login-screen { display: none !important; }
+    html.erapor-session-active #admin-app-shell { display: flex !important; }
   </style>
+  <script>
+    try {
+      if (localStorage.getItem('erapor_api_token')) {
+        document.documentElement.classList.add('erapor-session-active');
+      }
+    } catch (e) {}
+  </script>
 </head>
 <body>
   <!-- ========================================================= -->
@@ -5722,6 +5733,7 @@
         adminShell.classList.remove('hidden');
         adminShell.classList.add('flex');
       }
+      document.documentElement.classList.remove('erapor-session-active');
       const switcher = document.getElementById('role-switcher');
       if (switcher) switcher.value = roleKey;
       switchRole(roleKey);
@@ -5792,6 +5804,7 @@
       }
       setApiToken('');
       currentApiUser = null;
+      document.documentElement.classList.remove('erapor-session-active');
       try {
         localStorage.removeItem('erapor_user_role');
         localStorage.removeItem('erapor_last_view');
@@ -6113,6 +6126,7 @@
           if (err && (err.status === 401 || err.status === 403)) {
             setApiToken('');
             currentApiUser = null;
+            document.documentElement.classList.remove('erapor-session-active');
             try {
               localStorage.removeItem('erapor_user_role');
               localStorage.removeItem('erapor_last_view');
