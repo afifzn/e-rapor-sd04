@@ -5761,6 +5761,9 @@
         apiConnected = true;
 
         const actualRole = res.user?.role || selectedRole;
+        try {
+          localStorage.setItem('erapor_user_role', actualRole);
+        } catch {}
         openAdminShellWithRole(actualRole);
         await syncAllFromApi();
         showToast(`Terhubung ke MySQL (${studentData.length} siswa dimuat).`, 'success');
@@ -5789,6 +5792,10 @@
       }
       setApiToken('');
       currentApiUser = null;
+      try {
+        localStorage.removeItem('erapor_user_role');
+        localStorage.removeItem('erapor_last_view');
+      } catch {}
       const adminShell = document.getElementById('admin-app-shell');
       const screen = document.getElementById('login-screen');
       if (adminShell) {
@@ -6056,17 +6063,75 @@
       }
     }
 
-    // Inisialisasi status API & pengaturan sekolah saat halaman dimuat
+    // Simpan menu aktif terakhir agar tetap di halaman yang sama saat refresh
+    const _baseNavigate = typeof navigate === 'function' ? navigate : null;
+    if (_baseNavigate) {
+      navigate = function(view) {
+        _baseNavigate(view);
+        if (getApiToken()) {
+          try { localStorage.setItem('erapor_last_view', view); } catch {}
+        }
+      };
+    }
+
+    // Inisialisasi sesi login, status API & pengaturan sekolah saat halaman dimuat
     (function initRailwayApi() {
       loadPublicApiData();
-      if (getApiToken()) {
-        apiFetch('/auth/me')
-          .then(res => {
-            currentApiUser = res.user;
-            return syncAllFromApi();
-          })
-          .catch(() => setApiToken(''));
+      const token = getApiToken();
+      if (!token) return;
+
+      let cachedRole = '';
+      let lastView = '';
+      try {
+        cachedRole = localStorage.getItem('erapor_user_role') || '';
+        lastView = localStorage.getItem('erapor_last_view') || '';
+      } catch {}
+
+      // Jika role tersimpan, langsung buka dashboard agar tidak kembali ke landing page saat refresh
+      if (cachedRole) {
+        openAdminShellWithRole(cachedRole);
+        if (lastView && typeof navigate === 'function') {
+          navigate(lastView);
+        }
       }
+
+      apiFetch('/auth/me')
+        .then(res => {
+          currentApiUser = res.user;
+          apiConnected = true;
+          const actualRole = res.user?.role || cachedRole || 'wali';
+          try { localStorage.setItem('erapor_user_role', actualRole); } catch {}
+          if (!cachedRole || actualRole !== cachedRole) {
+            openAdminShellWithRole(actualRole);
+            if (lastView && typeof navigate === 'function') {
+              navigate(lastView);
+            }
+          }
+          return syncAllFromApi();
+        })
+        .catch(err => {
+          if (err && (err.status === 401 || err.status === 403)) {
+            setApiToken('');
+            currentApiUser = null;
+            try {
+              localStorage.removeItem('erapor_user_role');
+              localStorage.removeItem('erapor_last_view');
+            } catch {}
+            const adminShell = document.getElementById('admin-app-shell');
+            const screen = document.getElementById('login-screen');
+            if (adminShell) {
+              adminShell.classList.add('hidden');
+              adminShell.classList.remove('flex');
+            }
+            if (screen) {
+              screen.classList.remove('hidden');
+              screen.classList.add('flex');
+            }
+            showToast('Sesi login telah berakhir. Silakan masuk kembali.', 'warning');
+          } else {
+            showToast('Koneksi API sedang lambat; sesi tetap dipertahankan.', 'warning');
+          }
+        });
     })();
   </script>
 </body>
