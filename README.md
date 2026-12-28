@@ -1,13 +1,8 @@
 # E-Rapor SD 04 Kajai Pariaman Timur
 
-Sistem Informasi Pengelolaan Rapor berbasis web statis (`index.html`).
+Sistem Informasi Pengelolaan Rapor SD Negeri 04 Kajai Pariaman Timur.
 
-## Live Demo
+## Struktur Repositori
 
-- GitHub Pages: https://afifzn.github.io/e-rapor-sd04/
-
-## Catatan Teknis
-
-- Aplikasi berupa file HTML tunggal (*single-file*) tanpa backend/database server.
-- Dependensi dimuat melalui CDN publik (`tailwindcss`, Google Fonts `Inter`, Font Awesome `6.5.2`, `Chart.js`, `html2canvas`).
-- Data foto profil pengembang disimpan secara lokal di browser menggunakan `localStorage` (`erapor_dev_photo_src`).
+- `index.html` — Antarmuka web statis (*live* di GitHub Pages: https://afifzn.github.io/e-rapor-sd04/)
+- `backend/` — REST API **Laravel 13 + Sanctum + MySQL 8.0** lengkap dengan 8 tabel relasional, RBAC, seeder 216 siswa, dan konfigurasi Docker Compose. Lihat panduan lengkap di [`backend/README.md`](backend/README.md).
