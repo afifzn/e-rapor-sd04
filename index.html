@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>E-Rapor SD 04 Kajai Pariaman Timur | Sistem Informasi Pengelolaan Rapor</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232563EB'/%3E%3Cpath d='M32 14L8 26l24 12 20-10v14h4V26L32 14zm-14 19v9c0 4 6.3 8 14 8s14-4 14-8v-9L32 40 18 33z' fill='%23fff'/%3E%3C/svg%3E" />
 
   <!-- Tailwind CSS via CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -359,13 +360,13 @@
   <!-- ========================================================= -->
   <section id="landing-page" class="min-h-screen flex flex-col bg-ui-bg text-ui-body">
     <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-ui-border">
-      <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-        <a href="#lp-hero" class="flex items-center gap-2.5 min-w-0">
+      <div class="max-w-6xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
+        <a href="#lp-hero" class="flex items-center gap-2 sm:gap-2.5 min-w-0">
           <div class="w-9 h-9 rounded-xl bg-ui-primary/10 text-ui-primary flex items-center justify-center shrink-0">
             <i class="fa-solid fa-graduation-cap"></i>
           </div>
-          <div class="truncate">
-            <p class="text-sm font-semibold text-ui-heading truncate">E-Rapor SD 04 Kajai</p>
+          <div class="min-w-0">
+            <p class="text-[13px] sm:text-sm font-semibold text-ui-heading truncate">E-Rapor SD 04 Kajai</p>
             <p class="text-[11px] text-ui-muted truncate">Kota Pariaman</p>
           </div>
         </a>
@@ -375,11 +376,11 @@
           <a href="#lp-profil" class="hover:text-ui-heading transition">Profil Sekolah</a>
           <a href="#lp-pengembang" class="hover:text-ui-heading transition">Pengembang</a>
         </nav>
-        <div class="flex items-center gap-2">
-          <button type="button" onclick="openPortalLogin('admin')" class="h-9 px-4 rounded-xl bg-ui-primary hover:bg-ui-primary-hover text-white text-xs font-medium shadow-sm transition">
-            Masuk Admin
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button type="button" onclick="openPortalLogin('admin')" class="h-9 px-3 sm:px-4 rounded-xl bg-ui-primary hover:bg-ui-primary-hover text-white text-xs font-medium shadow-sm transition whitespace-nowrap shrink-0">
+            <span class="sm:hidden">Masuk</span><span class="hidden sm:inline">Masuk Admin</span>
           </button>
-          <button type="button" onclick="toggleLandingMobileMenu()" aria-label="Buka Menu" class="md:hidden h-9 w-9 rounded-xl border border-ui-border bg-white text-ui-heading flex items-center justify-center hover:bg-ui-bg transition">
+          <button type="button" id="lp-mobile-toggle" onclick="toggleLandingMobileMenu()" aria-label="Buka Menu" aria-expanded="false" class="md:hidden h-9 w-9 shrink-0 rounded-xl border border-ui-border bg-white text-ui-heading flex items-center justify-center hover:bg-ui-bg transition">
             <i class="fa-solid fa-bars text-xs"></i>
           </button>
         </div>
@@ -404,9 +405,9 @@
       <div class="pointer-events-none absolute -top-28 -left-24 w-96 h-96 rounded-full bg-sky-500/20 blur-3xl"></div>
       <div class="pointer-events-none absolute -bottom-32 -right-20 w-[28rem] h-[28rem] rounded-full bg-indigo-500/20 blur-3xl"></div>
 
-      <div id="lp-hero-slides" class="relative min-h-[420px] sm:min-h-[520px] flex items-center">
+      <div id="lp-hero-slides" class="relative min-h-[420px] sm:min-h-[540px] flex items-stretch">
         <!-- Slide 1 -->
-        <div class="lp-hero-slide w-full bg-gradient-to-br from-slate-950 via-[#102A54] to-blue-900/90">
+        <div class="lp-hero-slide w-full flex items-center bg-gradient-to-br from-slate-950 via-[#102A54] to-blue-900/90">
           <div class="max-w-6xl mx-auto px-4 sm:px-6 pt-10 pb-20 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-center lp-hero-enter">
             <div class="lg:col-span-7 space-y-4">
               <div class="flex flex-wrap items-center gap-2">
@@ -480,7 +481,7 @@
         </div>
 
         <!-- Slide 2 -->
-        <div class="lp-hero-slide hidden w-full bg-gradient-to-br from-slate-950 via-blue-950 to-emerald-900">
+        <div class="lp-hero-slide hidden w-full items-center bg-gradient-to-br from-slate-950 via-blue-950 to-emerald-900">
           <div class="max-w-6xl mx-auto px-4 sm:px-6 pt-10 pb-20 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-center lp-hero-enter">
             <div class="lg:col-span-7 space-y-4">
               <div class="flex flex-wrap items-center gap-2">
@@ -523,7 +524,7 @@
         </div>
 
         <!-- Slide 3 -->
-        <div class="lp-hero-slide hidden w-full bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-900">
+        <div class="lp-hero-slide hidden w-full items-center bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-900">
           <div class="max-w-6xl mx-auto px-4 sm:px-6 pt-10 pb-20 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-center lp-hero-enter">
             <div class="lg:col-span-7 space-y-4">
               <div class="flex flex-wrap items-center gap-2">
@@ -2420,9 +2421,27 @@
       openPortalLogin(defaultRole);
     }
 
+    function toggleLandingMobileMenu() {
+      const menu = document.getElementById('lp-mobile-menu');
+      const btn = document.getElementById('lp-mobile-toggle');
+      if (!menu) return;
+      const isHidden = menu.classList.toggle('hidden');
+      if (btn) {
+        btn.setAttribute('aria-expanded', String(!isHidden));
+        btn.innerHTML = isHidden
+          ? '<i class="fa-solid fa-bars text-xs"></i>'
+          : '<i class="fa-solid fa-xmark text-sm"></i>';
+      }
+    }
+
     function closeLandingMobileMenu() {
       const menu = document.getElementById('lp-mobile-menu');
+      const btn = document.getElementById('lp-mobile-toggle');
       if (menu) menu.classList.add('hidden');
+      if (btn) {
+        btn.setAttribute('aria-expanded', 'false');
+        btn.innerHTML = '<i class="fa-solid fa-bars text-xs"></i>';
+      }
     }
 
     let currentHeroSlide = 0;
@@ -2437,6 +2456,7 @@
       slides.forEach((slide, i) => {
         const isCurrent = i === currentHeroSlide;
         slide.classList.toggle('hidden', !isCurrent);
+        slide.classList.toggle('flex', isCurrent);
         const enterEl = slide.querySelector('.lp-hero-enter');
         if (isCurrent && enterEl) {
           enterEl.classList.remove('lp-hero-enter');
